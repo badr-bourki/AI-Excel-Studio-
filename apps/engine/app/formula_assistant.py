@@ -162,7 +162,9 @@ def _explain(language: str, ar: str, fr: str, en: str, de: str) -> str:
 
 
 def suggest_formula(prompt: str, language: str = "ar",
-                    columns: list[str] | None = None) -> FormulaResponse:
+                    columns: list[str] | None = None,
+                    sheets: list[str] | None = None) -> FormulaResponse:
+    sheets = sheets or []
     columns = columns or []
     texts = _TEXT.get(language, _TEXT["ar"])
     lowered = _normalize(prompt)
@@ -180,9 +182,59 @@ def suggest_formula(prompt: str, language: str = "ar",
                              lowered) is not None
         return normalized_word in lowered
 
+    # Lookup between sheets: VLOOKUP / XLOOKUP / ابحث في ورقة أخرى
+    if any(w in lowered for w in ["vlookup", "xlookup", "ابحث في ورقة",
+                                  "بحث في ورقة", "recherchev", "sverweis"]):
+        mentioned0 = _mentioned_columns(prompt, columns)
+        key_letter = _letter(mentioned0[0] if mentioned0 else None, "A")
+        other = next((name for name in sheets[1:]), None) or "الورقة2"
+        safe_sheet = "'" + other.replace("'", "''") + "'"
+        use_x = "xlookup" in lowered or "ابحث" in prompt
+        if use_x:
+            formula = (f'=XLOOKUP({key_letter}2,{safe_sheet}!A:A,'
+                       f'{safe_sheet}!B:B,"غير موجود")')
+            explanation = _explain(
+                language,
+                f"يبحث عن قيمة «{columns[mentioned0[0]] if mentioned0 else key_letter}» "
+                f"في العمود A من ورقة «{other}» ويعيد ما يقابلها في "
+                "العمود B، أو «غير موجود» إن لم يجدها. بدّل A وB "
+                "بعمودي المفتاح والقيمة في ورقتك.",
+                f"Recherche la valeur dans la colonne A de « {other} » et "
+                "renvoie la colonne B, ou « غير موجود » si absente.",
+                f'Looks the value up in column A of "{other}" and '
+                "returns column B, or a not-found text.",
+                f"Sucht den Wert in Spalte A von „{other}“ und gibt "
+                "Spalte B zurück.")
+        else:
+            formula = (f'=IFERROR(VLOOKUP({key_letter}2,'
+                       f'{safe_sheet}!A:B,2,FALSE),"غير موجود")')
+            explanation = _explain(
+                language,
+                f"يبحث عن القيمة في العمود الأول من نطاق A:B في ورقة "
+                f"«{other}» ويعيد العمود الثاني، وIFERROR تعرض "
+                "«غير موجود» بدل #N/A عند غياب القيمة.",
+                f"Recherche dans A:B de « {other} » et renvoie la 2e "
+                "colonne, sans #N/A.",
+                f'Looks up A:B in "{other}" and returns column 2, '
+                "without #N/A.",
+                f"Sucht in A:B von „{other}“ und gibt Spalte 2 zurück, "
+                "ohne #NV.")
+        try:
+            validate_formula(formula)
+        except FormulaRejected:
+            return FormulaResponse(formula="", explanation=texts["dangerous"],
+                                   example="", safe=False, planner="local")
+        return FormulaResponse(
+            formula=formula, explanation=explanation,
+            example=texts["example_cell"].format(cell=f"{key_letter}2"),
+            safe=True, planner="local")
+
     intent = next((name for name in INTENT_ORDER
                    if any(keyword_hit(word) for word in KEYWORDS[name])),
                   None)
+    if intent in (None, "count") and re.search(
+            r"(أكبر من|أصغر من|يفوق|يتجاوز|>=|<=|>|<)\s*\d", prompt):
+        intent = "count_if"  # numeric condition, e.g. راتب أكبر من 4000
     if intent is None and len(_mentioned_columns(prompt, columns)) >= 2 \
             and (" في " in prompt or "×" in prompt or "*" in prompt):
         intent = "product"  # "الكمية في ثمن الوحدة"
@@ -292,6 +344,37 @@ def suggest_formula(prompt: str, language: str = "ar",
         example = texts["example_cell"].format(cell=cell)
 
     elif intent == "count_if":
+        numeric = re.search(
+            r"(أكبر من أو يساوي|أصغر من أو يساوي|أكبر من|أصغر من|"
+            r"يفوق|يتجاوز|>=|<=|>|<)\s*(\d+(?:[.,]\d+)?)", prompt)
+        if numeric:
+            op = {"أكبر من": ">", "يفوق": ">", "يتجاوز": ">",
+                  "أصغر من": "<", "أكبر من أو يساوي": ">=",
+                  "أصغر من أو يساوي": "<="}.get(numeric.group(1),
+                                                numeric.group(1))
+            threshold = numeric.group(2).replace(",", ".")
+            formula = f'=COUNTIF({range_a},"{op}{threshold}")'
+            explanation = _explain(
+                language,
+                f"يعدّ الخلايا في «{name_a}» التي قيمتها {op} {threshold}. "
+                "مثال: عدد الموظفين الذين راتبهم أكبر من 4000.",
+                f"Compte les cellules de « {name_a} » avec une valeur "
+                f"{op} {threshold}.",
+                f'Counts cells in "{name_a}" with a value '
+                f"{op} {threshold}.",
+                f"Zählt Zellen in „{name_a}“ mit Wert {op} {threshold}.")
+            example = texts["example_range"].format(rng=range_a)
+            try:
+                validate_formula(formula)
+            except FormulaRejected:
+                return FormulaResponse(formula="",
+                                       explanation=texts["dangerous"],
+                                       example="", safe=False,
+                                       planner="local")
+            return FormulaResponse(formula=formula,
+                                   explanation=explanation,
+                                   example=example, safe=True,
+                                   planner="local")
         criteria = _quoted(prompt)
         if criteria is None:
             # "عدد بشرط الحالة قيد المعالجة": take words after the column.
@@ -397,3 +480,137 @@ def suggest_formula(prompt: str, language: str = "ar",
                                example="", safe=False, planner="local")
     return FormulaResponse(formula=formula, explanation=explanation,
                            example=example, safe=True, planner="local")
+
+
+# ------------------------------------------------------- explain & diagnose
+
+_FUNCTION_MEANINGS = {
+    "SUM": "يجمع القيم", "AVERAGE": "يحسب المتوسط",
+    "COUNT": "يعدّ الخلايا الرقمية", "COUNTA": "يعدّ الخلايا المملوءة",
+    "COUNTIF": "يعدّ الخلايا التي تحقق شرطًا",
+    "COUNTIFS": "يعدّ الخلايا التي تحقق عدة شروط",
+    "SUMIF": "يجمع القيم التي تحقق شرطًا",
+    "SUMIFS": "يجمع القيم التي تحقق عدة شروط",
+    "IF": "يختار نتيجة حسب شرط", "IFERROR": "يعرض بديلًا عند حدوث خطأ",
+    "IFNA": "يعرض بديلًا عند عدم العثور على قيمة",
+    "ROUND": "يقرّب الرقم", "MIN": "أصغر قيمة", "MAX": "أكبر قيمة",
+    "ABS": "القيمة المطلقة", "TODAY": "تاريخ اليوم",
+    "DATEDIF": "الفرق بين تاريخين", "VLOOKUP": "بحث عمودي في جدول",
+    "XLOOKUP": "بحث في نطاق وإعادة ما يقابله",
+    "INDEX": "قيمة من نطاق بموضعها", "MATCH": "موضع قيمة داخل نطاق",
+    "LEN": "عدد الحروف", "TRIM": "إزالة الفراغات الزائدة",
+    "CONCAT": "دمج النصوص", "TEXT": "تنسيق قيمة كنص",
+    "AND": "تحقق كل الشروط", "OR": "تحقق شرط واحد على الأقل",
+    "ISBLANK": "هل الخلية فارغة", "ISNUMBER": "هل القيمة رقم",
+}
+
+_ERROR_MEANINGS = {
+    "#VALUE!": ("قيمة من نوع خاطئ، غالبًا نص في عملية حسابية أو تاريخ "
+                "غير مفهوم."),
+    "#REF!": ("مرجع محذوف: خلية أو ورقة أو عمود حُذف بعد كتابة الصيغة."),
+    "#DIV/0!": "قسمة على صفر أو على خلية فارغة.",
+    "#N/A": "القيمة المطلوبة غير موجودة في نطاق البحث.",
+    "#NAME?": ("اسم دالة أو نطاق غير معروف، غالبًا خطأ إملائي أو "
+               "فاصلة منقوطة بدل الفاصلة."),
+    "#NUM!": "رقم غير صالح للدالة، مثل جذر عدد سالب.",
+}
+
+
+def explain_formula(formula: str, language: str = "ar",
+                    columns: list[str] | None = None,
+                    sheets: list[str] | None = None) -> FormulaResponse:
+    """Explain a pasted formula in Arabic and diagnose common errors,
+    suggesting a safe corrected formula when one is clear."""
+    columns = columns or []
+    sheets = sheets or []
+    text = formula.strip()
+    if not text.startswith("="):
+        text = "=" + text
+    lowered = _normalize(text)
+    if any(hint in lowered for hint in DANGEROUS_HINTS):
+        return FormulaResponse(
+            formula="", safe=False, planner="local",
+            explanation="هذه الصيغة تتضمن روابط أو استيرادًا خارجيًا "
+                        "محظورًا أمنيًا؛ لا تستعملها.",
+            example="")
+
+    functions = [fn.upper() for fn in
+                 re.findall(r"([A-Za-z_][A-Za-z0-9_.]*)\s*\(", text)]
+    refs = re.findall(r"(?:'([^']+)'|([A-Za-z\u0600-\u06FF][\w ]*))?!"
+                      r"(\$?[A-Za-z]{1,3}\$?\d+(?::\$?[A-Za-z]{1,3}\$?\d+)?)",
+                      text)
+    plain_refs = re.findall(r"(?<![A-Za-z0-9_!])(\$?[A-Z]{1,3}\$?\d+"
+                            r"(?::\$?[A-Z]{1,3}\$?\d+)?)", text.upper())
+
+    parts: list[str] = []
+    seen: list[str] = []
+    for fn in functions:
+        if fn not in seen:
+            seen.append(fn)
+            meaning = _FUNCTION_MEANINGS.get(fn)
+            parts.append(f"{fn}: {meaning}." if meaning else
+                         f"{fn}: دالة غير معروفة لدى المساعد المحلي.")
+    if plain_refs:
+        parts.append("المراجع المستعملة: "
+                     + "، ".join(dict.fromkeys(plain_refs)) + ".")
+    sheet_refs = [a or b for a, b, _r in refs if (a or b)]
+    if sheet_refs:
+        parts.append("أوراق مرجعية: "
+                     + "، ".join(dict.fromkeys(sheet_refs)) + ".")
+        unknown = [name for name in dict.fromkeys(sheet_refs)
+                   if sheets and name not in sheets]
+        if unknown:
+            parts.append("تنبيه: الورقة «" + "، ".join(unknown)
+                         + "» غير موجودة في هذا الملف، وهذا يسبب #REF!.")
+
+    problems: list[str] = []
+    # A pasted error value after the formula is diagnosis input, not code.
+    corrected = re.sub(r"\s*#(VALUE!|REF!|DIV/0!|N/A|NAME\?|NUM!)\s*$",
+                       "", text, flags=re.IGNORECASE)
+    for error, meaning in _ERROR_MEANINGS.items():
+        if error in text.upper():
+            problems.append(f"{error} يعني: {meaning}")
+    if ";" in text and "," not in text:
+        problems.append("الصيغة تستعمل فاصلة منقوطة ؛ فاصلة عادية , "
+                        "هي المستعملة هنا، وقد تسبب #NAME?.")
+        corrected = text.replace(";", ",")
+    if text.count("(") != text.count(")"):
+        problems.append("الأقواس غير متوازنة: عدد ( لا يساوي عدد ).")
+    if re.search(r"/\s*0(?![\d.])", text):
+        problems.append("في الصيغة قسمة على صفر صريحة تسبب #DIV/0!.")
+    unknown_functions = [fn for fn in seen
+                         if fn not in _FUNCTION_MEANINGS]
+    if unknown_functions:
+        problems.append("دوال غير معروفة قد تسبب #NAME?: "
+                        + "، ".join(unknown_functions) + ".")
+
+    # Safe correction: guard the whole formula with IFERROR when it can
+    # plausibly error (division or lookup), unless already guarded.
+    upper = corrected.upper()
+    if not upper.startswith("=IFERROR(") and not upper.startswith("=IFNA("):
+        if "/" in corrected or "VLOOKUP" in upper or "XLOOKUP" in upper \
+                or "MATCH" in upper:
+            corrected = f'=IFERROR({corrected[1:]},"")'
+            problems.append(
+                "اقتراح إصلاح آمن: تغليف الصيغة بـ IFERROR لعرض فراغ "
+                "بدل رسالة خطأ، مع بقاء الحساب كما هو عند سلامة البيانات.")
+    if "#N/A" in text.upper() and "VLOOKUP" in upper \
+            and "FALSE" not in upper:
+        problems.append(
+            "في VLOOKUP أضف FALSE في الأخير للمطابقة التامة، وإلا قد "
+            "يعيد نتائج تقريبية أو #N/A.")
+
+    safe = True
+    try:
+        validate_formula(corrected)
+    except FormulaRejected:
+        safe = False
+        corrected = ""
+    explanation = " ".join(parts + problems) or \
+        "صيغة بسيطة بلا دوال؛ تحسب عملية حسابية مباشرة بين الخلايا."
+    example = ("الصيغة المصححة المقترحة في الأعلى؛ جرّبها على نسخة "
+               "قبل اعتمادها." if corrected and corrected != text else
+               "لا إصلاح واضح مطلوب؛ الصيغة سليمة البنية حسب الفحص المحلي.")
+    return FormulaResponse(formula=corrected if corrected != text else "",
+                           explanation=explanation, example=example,
+                           safe=safe, planner="local")

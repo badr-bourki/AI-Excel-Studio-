@@ -9,3 +9,5 @@ __pycache__/
 *.xlsx
 .DS_Store
 *.tsbuildinfo
+apps/engine/app/fonts/*.ttf
+apps/web/public/icon-*.png

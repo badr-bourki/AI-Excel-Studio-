@@ -19,15 +19,22 @@ from . import providers
 from .analyzer import MAX_UPLOAD_BYTES, InvalidWorkbook, analyze_workbook
 from .excel_engine import build_workbook
 from .exporters import PdfExportUnavailable, build_csv, build_pdf
-from .formula_assistant import suggest_formula
-from .importer import import_workbook
+from .formula_assistant import explain_formula, suggest_formula
+from .data_tools import (clean_plan, deadline_report, match_plans,
+                         merge_plans, monthly_report, pivot_report,
+                         split_as_sheets, split_plan)
+from .documents import build_documents_pdf, build_documents_text
+from .importer import import_any, import_workbook
 from .pdf_extract import MAX_PDF_BYTES, PdfExtractError, extract_pdf
-from .schemas import (CsvExportRequest, FormulaRequest, FormulaResponse,
-                      PdfExportRequest, PlanRequest, PlanResponse, WorkbookPlan)
+from .schemas import (CleanRequest, CsvExportRequest, DeadlineRequest,
+                      DocumentRequest, FormulaRequest, FormulaResponse,
+                      FormulaExplainRequest, MatchRequest, MonthlyRequest,
+                      PdfExportRequest, SplitRequest,
+                      PivotRequest, PlanRequest, PlanResponse, WorkbookPlan)
 from .security import FormulaRejected, safe_filename
 from .templates import TEMPLATES
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 MAX_IMAGE_BYTES = 8 * 1024 * 1024
 MAX_IMAGES = 4
 LANGUAGES = ("ar", "fr", "en", "de")
@@ -135,13 +142,13 @@ async def analyze(file: UploadFile = File(...)) -> dict:
 @app.post("/api/workbooks/import")
 async def import_xlsx(file: UploadFile = File(...),
                       language: str = Form("")) -> dict:
-    if not (file.filename or "").lower().endswith(".xlsx"):
+    if not (file.filename or "").lower().endswith((".xlsx", ".csv")):
         raise _error(422, "invalid_file",
-                     "يُقبل فقط ملف Excel بصيغة xlsx")
+                     "يُقبل فقط ملف Excel بصيغة xlsx أو ملف CSV")
     data = await file.read(MAX_UPLOAD_BYTES + 1)
     try:
-        plan = import_workbook(data, filename=file.filename or "",
-                               language=language or None)
+        plan = import_any(data, filename=file.filename or "",
+                          language=language or None)
     except InvalidWorkbook as exc:
         raise _error(422, "invalid_workbook", str(exc)) from exc
     return {"plan": plan.model_dump()}
@@ -212,7 +219,7 @@ async def extract_pdf_endpoint(file: UploadFile = File(...),
 @app.post("/api/formula", response_model=FormulaResponse)
 def formula(request: FormulaRequest) -> FormulaResponse:
     return suggest_formula(request.prompt, request.language,
-                           request.columns)
+                           request.columns, request.sheets)
 
 
 @app.post("/api/workbooks/export/csv")
@@ -236,3 +243,152 @@ def export_pdf(request: PdfExportRequest) -> StreamingResponse:
     return _download(data, "application/pdf",
                      safe_filename(request.plan.title, "pdf"),
                      "workbook.pdf")
+
+
+# ------------------------------------------------------------ v0.3 tools
+
+def _sheet_guard(plan: WorkbookPlan, sheet_index: int) -> None:
+    if sheet_index >= len(plan.sheets):
+        raise _error(422, "invalid_sheet", "رقم الورقة المطلوبة غير موجود")
+
+
+def _column_guard(plan: WorkbookPlan, sheet_index: int,
+                  column: int | None) -> None:
+    if column is not None and column >= len(plan.sheets[sheet_index].columns):
+        raise _error(422, "invalid_column", "العمود المطلوب غير موجود")
+
+
+@app.post("/api/data/merge")
+async def merge_files(files: list[UploadFile] = File(...),
+                      include_source: bool = Form(True),
+                      title: str = Form("جدول مدمج")) -> dict:
+    if not files or len(files) > 10:
+        raise _error(422, "too_many_files",
+                     "يمكن دمج من ملف واحد إلى 10 ملفات في المرة")
+    items = []
+    for file in files:
+        data = await file.read(MAX_UPLOAD_BYTES + 1)
+        try:
+            plan = import_any(data, filename=file.filename or "")
+        except InvalidWorkbook as exc:
+            raise _error(422, "invalid_workbook",
+                         f"{file.filename}: {exc}") from exc
+        items.append((file.filename or "ملف", plan))
+    plan, report = merge_plans(items, include_source=include_source,
+                               title=title.strip()[:160] or "جدول مدمج")
+    return {"plan": plan.model_dump(), "report": report}
+
+
+@app.post("/api/data/match")
+def match(request: MatchRequest) -> dict:
+    _sheet_guard(request.plan, request.sheet_index)
+    _sheet_guard(request.lookup_plan, request.lookup_sheet_index)
+    _column_guard(request.plan, request.sheet_index, request.key_column)
+    _column_guard(request.lookup_plan, request.lookup_sheet_index,
+                  request.lookup_key_column)
+    plan, report = match_plans(
+        request.plan, request.sheet_index, request.lookup_plan,
+        request.lookup_sheet_index, request.key_column,
+        request.lookup_key_column, request.add_columns)
+    return {"plan": plan.model_dump(), "report": report}
+
+
+@app.post("/api/data/clean")
+def clean(request: CleanRequest) -> dict:
+    _sheet_guard(request.plan, request.sheet_index)
+    plan, report = clean_plan(
+        request.plan, request.sheet_index, trim=request.trim,
+        phones=request.phones, dates=request.dates, dedupe=request.dedupe)
+    return {"plan": plan.model_dump(), "report": report}
+
+
+@app.post("/api/reports/pivot")
+def pivot(request: PivotRequest) -> dict:
+    _sheet_guard(request.plan, request.sheet_index)
+    _column_guard(request.plan, request.sheet_index, request.group_column)
+    _column_guard(request.plan, request.sheet_index, request.value_column)
+    return pivot_report(request.plan, request.sheet_index,
+                        request.group_column, request.value_column)
+
+
+@app.post("/api/reports/monthly")
+def monthly(request: MonthlyRequest) -> dict:
+    _sheet_guard(request.plan, request.sheet_index)
+    _column_guard(request.plan, request.sheet_index, request.date_column)
+    _column_guard(request.plan, request.sheet_index, request.value_column)
+    return monthly_report(request.plan, request.sheet_index,
+                          request.date_column, request.value_column)
+
+
+@app.post("/api/deadlines")
+def deadlines(request: DeadlineRequest) -> dict:
+    from datetime import date as _date
+
+    _sheet_guard(request.plan, request.sheet_index)
+    _column_guard(request.plan, request.sheet_index, request.date_column)
+    _column_guard(request.plan, request.sheet_index, request.status_column)
+    today = None
+    if request.today:
+        try:
+            today = _date.fromisoformat(request.today)
+        except ValueError as exc:
+            raise _error(422, "invalid_date",
+                         "تاريخ اليوم غير صالح") from exc
+    plan, report = deadline_report(
+        request.plan, request.sheet_index, request.date_column,
+        request.days, request.status_column, request.warn_days, today)
+    return {"plan": plan.model_dump(), "report": report}
+
+
+@app.post("/api/documents/preview")
+def documents_preview(request: DocumentRequest) -> dict:
+    _sheet_guard(request.plan, request.sheet_index)
+    return {"documents": build_documents_text(request)}
+
+
+@app.post("/api/documents/generate")
+def documents_generate(request: DocumentRequest) -> StreamingResponse:
+    _sheet_guard(request.plan, request.sheet_index)
+    try:
+        data = build_documents_pdf(request)
+    except PdfExportUnavailable as exc:
+        raise _error(501, "pdf_unavailable", str(exc)) from exc
+    return _download(data, "application/pdf",
+                     safe_filename(request.plan.title + "-وثائق", "pdf"),
+                     "documents.pdf")
+
+
+@app.post("/api/formula/explain")
+def formula_explain(request: FormulaExplainRequest):
+    return explain_formula(request.formula, request.language,
+                           request.columns, request.sheets)
+
+
+@app.post("/api/data/split")
+def split(request: SplitRequest) -> StreamingResponse:
+    import zipfile
+
+    _sheet_guard(request.plan, request.sheet_index)
+    _column_guard(request.plan, request.sheet_index, request.column)
+    if request.mode == "sheets":
+        combined = split_as_sheets(request.plan, request.sheet_index,
+                                   request.column)
+        try:
+            data = build_workbook(combined)
+        except FormulaRejected as exc:
+            raise _error(422, "formula_rejected", str(exc)) from exc
+        return _download(
+            data,
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            safe_filename(request.plan.title + "-مقسم"), "split.xlsx")
+    parts = split_plan(request.plan, request.sheet_index, request.column)
+    if not parts:
+        raise _error(422, "empty_sheet", "لا توجد صفوف لتقسيمها")
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        for label, part in parts.items():
+            archive.writestr(safe_filename(
+                f"{request.plan.title}-{label}"), build_workbook(part))
+    return _download(buffer.getvalue(), "application/zip",
+                     safe_filename(request.plan.title + "-مقسم", "zip"),
+                     "split.zip")

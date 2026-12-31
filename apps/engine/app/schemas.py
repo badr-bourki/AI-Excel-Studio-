@@ -37,6 +37,12 @@ class SheetSpec(BaseModel):
     header_color: Optional[str] = None
     # Column indexes whose data cells are rendered bold.
     bold_columns: list[int] = Field(default_factory=list, max_length=30)
+    # Per-row fill colour (6 hex digits) or None; used by deadline alerts.
+    row_fills: list[Optional[str]] = Field(default_factory=list,
+                                           max_length=5000)
+    # Ordinary Excel sheet protection on export (no password; it only
+    # discourages accidental edits, it is not strong security).
+    protected: bool = False
 
     @field_validator("name")
     @classmethod
@@ -78,6 +84,10 @@ class PrintSettings(BaseModel):
     page_numbers: bool = True
     header_date: bool = True
     header_title: bool = True
+    # Optional print area in A1 notation, e.g. "A1:F40". Empty = whole sheet.
+    print_area: str = Field(default="", max_length=40)
+    # Institution name printed in the page footer.
+    institution_footer: str = Field(default="", max_length=120)
 
 
 class ChartSpec(BaseModel):
@@ -130,6 +140,21 @@ class FormulaRequest(BaseModel):
     prompt: str = Field(min_length=2, max_length=1000)
     language: Language = "ar"
     columns: list[str] = Field(default_factory=list, max_length=30)
+    sheets: list[str] = Field(default_factory=list, max_length=10)
+
+
+class FormulaExplainRequest(BaseModel):
+    formula: str = Field(min_length=2, max_length=2000)
+    language: Language = "ar"
+    columns: list[str] = Field(default_factory=list, max_length=30)
+    sheets: list[str] = Field(default_factory=list, max_length=10)
+
+
+class SplitRequest(BaseModel):
+    plan: WorkbookPlan
+    sheet_index: int = Field(default=0, ge=0, le=9)
+    column: int = Field(ge=0, le=29)
+    mode: Literal["sheets", "zip"] = "sheets"
 
 
 class FormulaResponse(BaseModel):
@@ -147,3 +172,69 @@ class CsvExportRequest(BaseModel):
 
 class PdfExportRequest(BaseModel):
     plan: WorkbookPlan
+
+
+# ------------------------------------------------------------ v0.3 tools
+
+class CleanRequest(BaseModel):
+    plan: WorkbookPlan
+    sheet_index: int = Field(default=0, ge=0, le=9)
+    trim: bool = True
+    phones: bool = True
+    dates: bool = True
+    dedupe: bool = True
+
+
+class MatchRequest(BaseModel):
+    plan: WorkbookPlan
+    sheet_index: int = Field(default=0, ge=0, le=9)
+    lookup_plan: WorkbookPlan
+    lookup_sheet_index: int = Field(default=0, ge=0, le=9)
+    key_column: int = Field(ge=0, le=29)
+    lookup_key_column: int = Field(ge=0, le=29)
+    add_columns: Optional[list[int]] = Field(default=None, max_length=30)
+
+
+class PivotRequest(BaseModel):
+    plan: WorkbookPlan
+    sheet_index: int = Field(default=0, ge=0, le=9)
+    group_column: int = Field(ge=0, le=29)
+    value_column: Optional[int] = Field(default=None, ge=0, le=29)
+
+
+class MonthlyRequest(BaseModel):
+    plan: WorkbookPlan
+    sheet_index: int = Field(default=0, ge=0, le=9)
+    date_column: int = Field(ge=0, le=29)
+    value_column: Optional[int] = Field(default=None, ge=0, le=29)
+
+
+class DeadlineRequest(BaseModel):
+    plan: WorkbookPlan
+    sheet_index: int = Field(default=0, ge=0, le=9)
+    date_column: int = Field(ge=0, le=29)
+    days: int = Field(ge=0, le=3650)
+    status_column: Optional[int] = Field(default=None, ge=0, le=29)
+    warn_days: int = Field(default=3, ge=0, le=365)
+    today: Optional[str] = Field(default=None, max_length=10)
+
+
+class Letterhead(BaseModel):
+    kingdom: str = Field(default="المملكة المغربية", max_length=120)
+    region: str = Field(default="", max_length=160)   # عمالة / إقليم / مقاطعة
+    annex: str = Field(default="", max_length=160)    # الملحقة الإدارية
+    service: str = Field(default="", max_length=160)  # المصلحة
+    city: str = Field(default="", max_length=80)
+
+
+class DocumentRequest(BaseModel):
+    plan: WorkbookPlan
+    sheet_index: int = Field(default=0, ge=0, le=9)
+    template: Literal["certificate", "letter", "minutes"] = "certificate"
+    letterhead: Letterhead = Field(default_factory=Letterhead)
+    row_indexes: list[int] = Field(default_factory=list, max_length=500)
+    all_rows: bool = False
+    start_number: int = Field(default=1, ge=0, le=999999)
+    subject: str = Field(default="", max_length=200)
+    body: str = Field(default="", max_length=6000)
+    signatory: str = Field(default="", max_length=120)

@@ -140,7 +140,7 @@ const ar = {
   success: "تم", close: "إغلاق", cancel: "إلغاء", confirm: "تأكيد",
   tools: "أدوات مساحة العمل",
   tabEdit: "الأعمدة", tabAi: "تعديل بالكتابة", tabFormula: "الصيغ",
-  tabChart: "الرسم", tabExtract: "استخراج واستيراد", tabPrint: "طباعة وتصدير",
+  tabChart: "الرسم", tabExtract: "استخراج واستيراد", tabPrint: "طباعة وتصدير", tabData: "دمج وتقارير ووثائق",
   downloadedOk: "بدأ تنزيل الملف.",
   importedOk: "استُورد الملف إلى مساحة العمل بكل أوراقه. الأصل لم يُمس.",
   extractedOk: "اكتمل الاستخراج وظهرت النتيجة في المعاينة. راجعها قبل التنزيل.",
@@ -180,7 +180,7 @@ const fr: PartialDict = {
   refresh: "Actualiser", privacyTitle: "Confidentialité, en toute honnêteté",
   success: "Fait", close: "Fermer", cancel: "Annuler", confirm: "Confirmer",
   tabEdit: "Colonnes", tabAi: "Modifier", tabFormula: "Formules", tabChart: "Graphique",
-  tabExtract: "Extraction", tabPrint: "Impression",
+  tabExtract: "Extraction", tabPrint: "Impression", tabData: "Données & rapports",
 };
 
 const en: PartialDict = {
@@ -211,7 +211,7 @@ const en: PartialDict = {
   refresh: "Refresh status", privacyTitle: "Privacy, honestly",
   success: "Done", close: "Close", cancel: "Cancel", confirm: "Confirm",
   tabEdit: "Columns", tabAi: "Edit by text", tabFormula: "Formulas", tabChart: "Chart",
-  tabExtract: "Extract & import", tabPrint: "Print & export",
+  tabExtract: "Extract & import", tabPrint: "Print & export", tabData: "Data, reports & docs",
 };
 
 const de: PartialDict = {
@@ -242,7 +242,7 @@ const de: PartialDict = {
   refresh: "Status aktualisieren", privacyTitle: "Datenschutz, ehrlich erklärt",
   success: "Fertig", close: "Schließen", cancel: "Abbrechen", confirm: "Bestätigen",
   tabEdit: "Spalten", tabAi: "Textänderung", tabFormula: "Formeln", tabChart: "Diagramm",
-  tabExtract: "Extrahieren", tabPrint: "Drucken",
+  tabExtract: "Extrahieren", tabPrint: "Drucken", tabData: "Daten & Berichte",
 };
 
 // Honesty-critical strings in every language (privacy / consent / local-only).

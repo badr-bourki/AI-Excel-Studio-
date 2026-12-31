@@ -12,8 +12,10 @@ import { z } from "zod";
 import { CATEGORIES, EXAMPLES, categoryId, categoryLabel, t } from "../lib/i18n";
 import {
   ApiError, analyzeWorkbook, checkHealth, downloadCsv, downloadPdf, downloadWorkbook,
-  extractImage, extractPdf, fetchTemplates, importWorkbook, requestFormula, requestPlan,
+  explainFormula, extractImage, extractPdf, fetchTemplates, importWorkbook,
+  requestFormula, requestPlan,
 } from "../lib/api";
+import DataTools from "./data-tools";
 import type {
   AnalysisResult, ChartSpec, FormulaResponse, Health, Lang, PrintSettings,
   SheetSpec, TemplateItem, WorkbookPlan,
@@ -21,7 +23,7 @@ import type {
 import { DEFAULT_PRINT } from "../lib/types";
 
 type View = "home" | "workspace" | "templates" | "files" | "settings";
-type Tool = "edit" | "ai" | "formula" | "chart" | "extract" | "print";
+type Tool = "edit" | "ai" | "formula" | "chart" | "extract" | "print" | "data";
 
 interface ProjectVersion { id: string; createdAt: number; plan: WorkbookPlan }
 interface Project {
@@ -233,6 +235,8 @@ export default function Home() {
   const [formulaPrompt, setFormulaPrompt] = useState("");
   const [formulaResult, setFormulaResult] = useState<FormulaResponse | null>(null);
   const [formulaColName, setFormulaColName] = useState("");
+  const [explainInput, setExplainInput] = useState("");
+  const [dropdownText, setDropdownText] = useState("");
   // extract
   const [imageFiles, setImageFiles] = useState<File[]>([]);
   const [imagePreviews, setImagePreviews] = useState<string[]>([]);
@@ -545,12 +549,26 @@ export default function Home() {
     if (!promptSchema.safeParse(formulaPrompt).success) { setError(t(lang, "promptTooShort")); return; }
     setBusy("formula"); setError(""); setSuccess("");
     try {
-      const result = await requestFormula(formulaPrompt, lang, sheet.columns.map((c) => c.header));
+      const result = await requestFormula(formulaPrompt, lang, sheet.columns.map((c) => c.header), plan.sheets.map((sh) => sh.name));
       setFormulaResult(result);
       setFormulaColName(t(lang, "formulaColumnDefault"));
     } catch (e) { fail(e); }
     finally { setBusy(""); }
   }
+  async function runExplain() {
+    if (!plan || !sheet) { setError(t(lang, "needPlanFirst")); return; }
+    if (explainInput.trim().length < 2) return;
+    setBusy("explain"); setError(""); setSuccess("");
+    try {
+      const result = await explainFormula(
+        explainInput, lang, sheet.columns.map((c) => c.header),
+        plan.sheets.map((sh) => sh.name));
+      setFormulaResult(result);
+      setFormulaColName(t(lang, "formulaColumnDefault"));
+    } catch (e) { fail(e); }
+    finally { setBusy(""); }
+  }
+
   function insertFormula() {
     if (!formulaResult || !formulaResult.safe || !sheet) return;
     const name = formulaColName.trim() || t(lang, "formulaColumnDefault");
@@ -806,11 +824,56 @@ export default function Home() {
             </p>
           </section>
 
+
+          <section className="mb-8">
+            <h2 className="mb-4 text-center text-xl font-extrabold">ماذا تريد أن تنجز اليوم؟</h2>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <button className="card p-5 text-start transition hover:shadow-md"
+                      onClick={() => document.getElementById("main-prompt")?.focus()}>
+                <Sparkles size={26} style={{ color: "var(--emerald)" }} />
+                <h3 className="mt-2 font-bold">إنشاء Excel</h3>
+                <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>اصف الجدول بكلماتك ويُبنى لك فورًا.</p>
+              </button>
+              <label className="card cursor-pointer p-5 transition hover:shadow-md">
+                <Pencil size={26} style={{ color: "var(--blue)" }} />
+                <h3 className="mt-2 font-bold">تعديل Excel</h3>
+                <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>افتح ملفًا موجودًا وعدّله بالوصف أو بيدك.</p>
+                <input type="file" accept=".xlsx,.csv" className="hidden"
+                       onChange={(e) => void runImport(e.target.files?.[0])} />
+              </label>
+              <label className="card cursor-pointer p-5 transition hover:shadow-md">
+                <ImageUp size={26} style={{ color: "var(--emerald-dark)" }} />
+                <h3 className="mt-2 font-bold">صورة إلى Excel</h3>
+                <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>صوّر جدولًا ورقيًا واستخرجه قابلًا للتحرير.</p>
+                <input type="file" accept="image/*" multiple className="hidden"
+                       onChange={(e) => { pickImages(e.target.files); setTool("extract"); setView("workspace"); }} />
+              </label>
+              <button className="card p-5 text-start transition hover:shadow-md"
+                      onClick={() => { setTool("data"); setView("workspace"); }}>
+                <BarChart3 size={26} style={{ color: "var(--blue)" }} />
+                <h3 className="mt-2 font-bold">تحليل البيانات</h3>
+                <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>دمج وتنظيف وتقارير وإحصائيات وتنبيهات آجال.</p>
+              </button>
+              <button className="card p-5 text-start transition hover:shadow-md"
+                      onClick={() => { setTool("print"); setView("workspace"); }}>
+                <Printer size={26} style={{ color: "var(--emerald)" }} />
+                <h3 className="mt-2 font-bold">مساعد الطباعة</h3>
+                <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>منطقة طباعة وترويسة وتذييل رسمي وتصدير PDF.</p>
+              </button>
+              <button className="card p-5 text-start transition hover:shadow-md"
+                      onClick={() => setView("templates")}>
+                <LayoutGrid size={26} style={{ color: "var(--emerald-dark)" }} />
+                <h3 className="mt-2 font-bold">القوالب</h3>
+                <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>19 قالبًا إداريًا جاهزًا منها الرواتب والإجازات والعقود.</p>
+              </button>
+            </div>
+          </section>
+
           <section className="card p-5 sm:p-6">
             <label className="mb-2 flex items-center gap-2 font-bold">
               <Sparkles size={18} style={{ color: "var(--emerald)" }} /> {t(lang, "promptLabel")}
             </label>
-            <textarea className="prompt" rows={3} value={prompt}
+            <textarea id="main-prompt" className="prompt" rows={3} value={prompt}
                       placeholder={t(lang, "promptPlaceholder")}
                       onChange={(e) => setPrompt(e.target.value)} />
             <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -933,6 +996,11 @@ export default function Home() {
               </div>
               {/* extract tools stay reachable even before a plan exists */}
               <div className="mt-6 text-start">{extractPanel()}</div>
+              <div className="mt-6 text-start">
+                <DataTools plan={null} sheetIdx={0}
+                           commit={(next) => { commit(next); setView("workspace"); }}
+                           ok={ok} fail={fail} />
+              </div>
             </div>
           ) : (
             <>
@@ -1033,7 +1101,8 @@ export default function Home() {
                     {displayRows.map((r) => {
                       const row = sheet.rows[r];
                       return (
-                        <tr key={r} style={{ background: r % 2 ? "#f2fbf7" : "#fff" }}>
+                        <tr key={r} style={{ background: sheet.row_fills?.[r]
+                          ? `#${sheet.row_fills[r]}` : r % 2 ? "#f2fbf7" : "#fff" }}>
                           {sheet.columns.map((col, c) => {
                             const bold = (sheet.bold_columns ?? []).includes(c);
                             const computed = sheet.computed_columns[String(c)];
@@ -1115,6 +1184,7 @@ export default function Home() {
                     ["edit", t(lang, "tabEdit")], ["ai", t(lang, "tabAi")],
                     ["formula", t(lang, "tabFormula")], ["chart", t(lang, "tabChart")],
                     ["extract", t(lang, "tabExtract")], ["print", t(lang, "tabPrint")],
+                    ["data", t(lang, "tabData")],
                   ] as [Tool, string][]).map(([id, label]) => (
                     <button key={id} onClick={() => setTool(id)}
                             className={`tool-tab ${tool === id ? "active" : ""}`}>{label}</button>
@@ -1127,6 +1197,10 @@ export default function Home() {
                   {tool === "chart" && chartPanel()}
                   {tool === "extract" && extractPanel()}
                   {tool === "print" && printPanel()}
+                  {tool === "data" && (
+                    <DataTools plan={plan} sheetIdx={sheetIdx} commit={commit}
+                               ok={ok} fail={fail} />
+                  )}
                 </div>
               </div>
             </>
@@ -1422,6 +1496,37 @@ export default function Home() {
                  className="h-8 w-12 cursor-pointer rounded border bg-transparent"
                  onChange={(e) => updateSheet((s) => { s.header_color = e.target.value; return s; }, false)} />
         </div>
+        <div className="mt-5 border-t pt-4" style={{ borderColor: "var(--line)" }}>
+          <h4 className="font-extrabold">قائمة منسدلة لعمود «{sheet.columns[c].header}»</h4>
+          <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
+            اكتب القيم مفصولة بفاصلة، وستظهر قائمة اختيار في المعاينة وفي ملف Excel
+            (تحقق من البيانات). اتركها فارغة ثم طبّق لإزالة القائمة.
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <input className="field min-w-[220px] flex-1" value={dropdownText}
+                   placeholder={(sheet.columns[c].options ?? []).join("، ") || "مثال: قيد المعالجة، منجز، مرفوض"}
+                   onChange={(e) => setDropdownText(e.target.value)} />
+            <button className="btn-primary px-4 py-2 text-sm"
+                    onClick={() => updateSheet((sh) => {
+                      const options = dropdownText.split(/[,،]/)
+                        .map((v) => v.trim()).filter(Boolean).slice(0, 30);
+                      sh.columns = sh.columns.map((col, j) => j === c
+                        ? { ...col, options: options.length ? options : null }
+                        : col);
+                      return sh;
+                    })}>
+              تطبيق القائمة
+            </button>
+          </div>
+          <label className="check-row mt-4">
+            <input type="checkbox" checked={Boolean(sheet.protected)}
+                   onChange={(e) => updateSheet((sh) => {
+                     sh.protected = e.target.checked; return sh;
+                   })} />
+            حماية هذه الورقة عند التصدير (حماية Excel عادية دون كلمة مرور؛
+            تمنع التعديل العرضي وليست أمانًا قويًا)
+          </label>
+        </div>
       </div>
     );
   }
@@ -1474,6 +1579,24 @@ export default function Home() {
             {busy === "formula" ? <span className="spinner" /> : <Sigma size={16} />}
             {busy === "formula" ? t(lang, "formulaAsking") : t(lang, "formulaAsk")}
           </button>
+        </div>
+        <div className="mt-5 border-t pt-4" style={{ borderColor: "var(--line)" }}>
+          <h4 className="font-extrabold">شرح معادلة موجودة وتشخيص خطئها</h4>
+          <p className="mb-2 text-sm" style={{ color: "var(--muted)" }}>
+            الصق معادلة مثل =VLOOKUP(A2,الحالات!A:B,2) وسنشرحها بالعربية
+            ونشخّص أخطاء #VALUE! و#REF! و#DIV/0! و#N/A مع صيغة مصححة آمنة.
+            وجرّب أيضًا: «عدد الموظفين الذين راتبهم أكبر من 4000» أو «ابحث في ورقة أخرى».
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <input className="field min-w-[220px] flex-1" dir="ltr" value={explainInput}
+                   placeholder={'=IFERROR(VLOOKUP(A2,Sheet2!A:B,2,FALSE),"" )'}
+                   onChange={(e) => setExplainInput(e.target.value)} />
+            <button className="chip flex items-center gap-2 px-4 py-2 text-sm font-bold"
+                    disabled={busy === "explain"} onClick={() => void runExplain()}>
+              {busy === "explain" ? <span className="spinner" /> : <Sigma size={16} />}
+              اشرح وشخّص
+            </button>
+          </div>
         </div>
         {formulaResult && (
           <div className="mt-4 rounded-xl border p-4" style={{ borderColor: "var(--line)", background: "#fff" }}>
@@ -1749,6 +1872,30 @@ export default function Home() {
           {check(t(lang, "pageNumbers"), print.page_numbers, (v) => ({ page_numbers: v }))}
           {check(t(lang, "headerDate"), print.header_date, (v) => ({ header_date: v }))}
           {check(t(lang, "headerTitle"), print.header_title, (v) => ({ header_title: v }))}
+        </div>
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <label className="flex items-center gap-1 text-sm font-bold">
+            منطقة الطباعة (مثال A1:F40، فارغة = الكل)
+            <input className="field" dir="ltr" style={{ width: 130 }}
+                   value={print.print_area ?? ""}
+                   placeholder="A1:F40"
+                   onChange={(e) => updatePrint({ print_area: e.target.value.toUpperCase() })} />
+          </label>
+          {sheet && (
+            <button className="chip px-3 py-2 text-xs font-bold"
+                    onClick={() => updatePrint({
+                      print_area: `A1:${colLetter(sheet.columns.length - 1)}${sheet.rows.length + 2}`,
+                    })}>
+              كل الجدول الحالي
+            </button>
+          )}
+          <label className="flex items-center gap-1 text-sm font-bold">
+            اسم المؤسسة في التذييل
+            <input className="field" style={{ width: 220 }}
+                   value={print.institution_footer ?? ""}
+                   placeholder="مثال: الملحقة الإدارية السلام"
+                   onChange={(e) => updatePrint({ institution_footer: e.target.value })} />
+          </label>
         </div>
         <div className="mt-5 flex flex-wrap gap-2">
           <button className="chip flex items-center gap-1 px-4 py-2.5 text-sm font-bold"

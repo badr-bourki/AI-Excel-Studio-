@@ -1,0 +1,4 @@
+Noto Sans Arabic (Regular and Bold) is bundled so Arabic PDF export also
+works on serverless hosts without system fonts.
+Copyright The Noto Project Authors. Licensed under the SIL Open Font
+License 1.1: https://openfontlicense.org

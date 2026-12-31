@@ -1,8 +1,13 @@
 import type {
-  AnalysisResult, FormulaResponse, Health, Lang, PlanResponse, TemplateItem, WorkbookPlan,
+  AnalysisResult, DataToolResult, DocumentPreviewItem, FormulaResponse,
+  Health, Lang, Letterhead, PivotResult, PlanResponse, TemplateItem,
+  WorkbookPlan,
 } from "./types";
 
-const ENGINE = process.env.NEXT_PUBLIC_ENGINE_URL ?? "http://localhost:8000";
+// Production (Vercel single project): engine is same-origin under /api.
+// Local dev: FastAPI runs separately on :8000 unless overridden.
+const ENGINE = process.env.NEXT_PUBLIC_ENGINE_URL
+  ?? (process.env.NODE_ENV === "development" ? "http://localhost:8000" : "");
 
 export class ApiError extends Error {
   status: number;
@@ -151,11 +156,95 @@ export async function extractPdf(file: File, language: Lang, pages?: string): Pr
 }
 
 export async function requestFormula(
-  prompt: string, language: Lang, columns: string[],
+  prompt: string, language: Lang, columns: string[], sheets: string[] = [],
 ): Promise<FormulaResponse> {
   return jsonOrThrow(await fetchOrThrow(`${ENGINE}/api/formula`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ prompt, language, columns }),
+    body: JSON.stringify({ prompt, language, columns, sheets }),
   }));
+}
+
+// ------------------------------------------------------------ v0.3 tools
+
+async function postJson<T>(path: string, body: unknown): Promise<T> {
+  return jsonOrThrow(await fetchOrThrow(`${ENGINE}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  }));
+}
+
+export async function mergeFiles(files: File[], includeSource: boolean): Promise<DataToolResult> {
+  const form = new FormData();
+  for (const f of files) form.append("files", f);
+  form.append("include_source", String(includeSource));
+  return jsonOrThrow(await fetchOrThrow(`${ENGINE}/api/data/merge`,
+    { method: "POST", body: form }));
+}
+
+export function matchPlans(body: Record<string, unknown>): Promise<DataToolResult> {
+  return postJson("/api/data/match", body);
+}
+
+export function cleanPlan(body: Record<string, unknown>): Promise<DataToolResult> {
+  return postJson("/api/data/clean", body);
+}
+
+export function pivotReport(body: Record<string, unknown>): Promise<PivotResult> {
+  return postJson("/api/reports/pivot", body);
+}
+
+export function monthlyReport(body: Record<string, unknown>): Promise<PivotResult> {
+  return postJson("/api/reports/monthly", body);
+}
+
+export function deadlineReport(body: Record<string, unknown>): Promise<DataToolResult> {
+  return postJson("/api/deadlines", body);
+}
+
+export interface DocumentRequestBody {
+  plan: WorkbookPlan; sheet_index: number;
+  template: "certificate" | "letter" | "minutes";
+  letterhead: Letterhead; row_indexes: number[]; all_rows: boolean;
+  start_number: number; subject: string; body: string; signatory: string;
+}
+
+export async function previewDocuments(
+  body: DocumentRequestBody,
+): Promise<DocumentPreviewItem[]> {
+  const data = await postJson<{ documents: DocumentPreviewItem[] }>(
+    "/api/documents/preview", body);
+  return data.documents ?? [];
+}
+
+export async function downloadDocuments(body: DocumentRequestBody): Promise<void> {
+  const res = await fetchOrThrow(`${ENGINE}/api/documents/generate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw await errorFrom(res);
+  saveBlob(await res.blob(), filenameFrom(res, "documents.pdf"));
+}
+
+export function explainFormula(
+  formula: string, language: Lang, columns: string[], sheets: string[],
+): Promise<FormulaResponse> {
+  return postJson("/api/formula/explain",
+                  { formula, language, columns, sheets });
+}
+
+export async function downloadSplit(
+  plan: WorkbookPlan, sheetIndex: number, column: number,
+  mode: "sheets" | "zip",
+): Promise<void> {
+  const res = await fetchOrThrow(`${ENGINE}/api/data/split`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ plan, sheet_index: sheetIndex, column, mode }),
+  });
+  if (!res.ok) throw await errorFrom(res);
+  saveBlob(await res.blob(),
+           filenameFrom(res, mode === "zip" ? "split.zip" : "split.xlsx"));
 }

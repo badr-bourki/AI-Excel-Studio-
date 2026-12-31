@@ -45,7 +45,7 @@ VALID_PLAN = {
 def test_health_reports_version_and_vision(monkeypatch):
     monkeypatch.delenv("AI_PROVIDER", raising=False)
     body = client.get("/health").json()
-    assert body["version"] == "0.2.0"
+    assert body["version"] == "0.3.0"
     assert body["vision"] is False
     monkeypatch.setenv("AI_PROVIDER", "gemini")
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")

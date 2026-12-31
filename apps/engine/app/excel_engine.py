@@ -10,6 +10,7 @@ plan.chart becomes a real openpyxl chart fed by the sheet's own cells.
 openpyxl writes formulas; Excel/LibreOffice calculates them on open.
 """
 import io
+import re
 from datetime import date
 
 from openpyxl import Workbook
@@ -97,6 +98,13 @@ def _apply_page_setup(ws, plan: WorkbookPlan, ncols: int) -> None:
         ws.oddHeader.left.text = date.today().isoformat()
     if ps.page_numbers:
         ws.oddFooter.center.text = "صفحة &P من &N"
+    if ps.institution_footer.strip():
+        ws.oddFooter.right.text = _header_footer_text(
+            ps.institution_footer.strip())
+    if ps.print_area.strip():
+        area = ps.print_area.strip().upper().replace(" ", "")
+        if re.fullmatch(r"[A-Z]{1,3}\d+(:[A-Z]{1,3}\d+)?", area):
+            ws.print_area = area
 
 
 def _add_chart(wb: Workbook, plan: WorkbookPlan,
@@ -185,7 +193,12 @@ def build_workbook(plan: WorkbookPlan) -> bytes:
                     horizontal="right" if sheet.rtl and column.kind == "text"
                     else "center" if column.kind != "text" else "left",
                 )
-                if r_offset % 2 == 1:
+                fill = sheet.row_fills[r_offset] \
+                    if r_offset < len(sheet.row_fills) else None
+                if fill:
+                    cell.fill = PatternFill(
+                        "solid", fgColor=fill.lstrip("#").upper())
+                elif r_offset % 2 == 1:
                     cell.fill = PatternFill("solid", fgColor=LIGHT)
         last_data = first_data + max(len(sheet.rows), 1) - 1
 
@@ -222,6 +235,13 @@ def build_workbook(plan: WorkbookPlan) -> bytes:
                         cell.number_format = FORMATS[kind]
         last_rows.append(last_row)
 
+        if sheet.protected:
+            # Ordinary Excel protection without a password: prevents
+            # accidental edits, not a security boundary.
+            ws.protection.sheet = True
+            ws.protection.enable()
+            ws.protection.formatCells = False
+            ws.protection.insertRows = False
         ws.freeze_panes = "A3"
         ws.auto_filter.ref = f"A2:{last_col}{last_data}"
         _apply_page_setup(ws, plan, ncols)

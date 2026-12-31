@@ -189,3 +189,72 @@ def import_workbook(data: bytes, filename: str = "",
             _ARABIC_RE.search(c.header)
             for s in sheets for c in s.columns) else "en"
     return WorkbookPlan(title=title, language=language, sheets=sheets)
+
+
+def import_csv(data: bytes, filename: str = "",
+               language: str | None = None) -> WorkbookPlan:
+    """Import a .csv (UTF-8 or Windows-1256, comma/semicolon/tab)."""
+    import csv as _csv
+
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise InvalidWorkbook("الملف كبير جدًا (الحد الأقصى 10MB)")
+    text = None
+    for encoding in ("utf-8-sig", "cp1256", "latin-1"):
+        try:
+            text = data.decode(encoding)
+            break
+        except UnicodeDecodeError:
+            continue
+    if text is None or "\x00" in text:
+        raise InvalidWorkbook("هذا الملف ليس ملف CSV نصيًا صحيحًا")
+    sample = text[:4096]
+    try:
+        dialect = _csv.Sniffer().sniff(sample, delimiters=",;\t|")
+        delimiter = dialect.delimiter
+    except _csv.Error:
+        delimiter = ";" if sample.count(";") > sample.count(",") else ","
+    rows = [row for row in _csv.reader(io.StringIO(text),
+                                       delimiter=delimiter)]
+    rows = [r for r in rows if any(str(v).strip() for v in r)]
+    if not rows:
+        raise InvalidWorkbook("ملف CSV فارغ")
+    headers = [str(v).strip()[:120] or f"عمود {i + 1}"
+               for i, v in enumerate(rows[0][:MAX_COLUMNS])]
+    ncols = len(headers)
+    data_rows: list[list] = []
+    for row in rows[1:MAX_ROWS + 1]:
+        cells: list = []
+        for i in range(ncols):
+            raw = row[i].strip() if i < len(row) else ""
+            if raw == "":
+                cells.append(None)
+                continue
+            try:
+                num = float(raw.replace(",", ".")
+                            if re.fullmatch(r"-?\d+,\d+", raw) else raw)
+                cells.append(int(num) if num == int(num)
+                             and "." not in raw and "," not in raw else num)
+            except ValueError:
+                cells.append(raw[:2000])
+        data_rows.append(cells)
+    columns = [ColumnSpec(
+        header=h, kind=_infer_kind(h, [r[i] for r in data_rows]))
+        for i, h in enumerate(headers)]
+    stem = re.sub(r"\.csv$", "", filename or "", flags=re.IGNORECASE)
+    title = stem.strip()[:160] or "جدول CSV"
+    if language not in ("ar", "fr", "en", "de"):
+        language = "ar" if any(_ARABIC_RE.search(h) for h in headers) \
+            else "en"
+    sheet = SheetSpec(name="البيانات", columns=columns, rows=data_rows,
+                      rtl=language == "ar")
+    return WorkbookPlan(title=title, language=language, sheets=[sheet])
+
+
+def import_any(data: bytes, filename: str = "",
+               language: str | None = None) -> WorkbookPlan:
+    name = (filename or "").lower()
+    if name.endswith(".csv"):
+        return import_csv(data, filename=filename, language=language)
+    if name.endswith(".xlsx"):
+        return import_workbook(data, filename=filename, language=language)
+    raise InvalidWorkbook("يُقبل فقط ملف Excel بصيغة xlsx أو ملف CSV")

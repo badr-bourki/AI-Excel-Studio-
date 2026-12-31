@@ -333,6 +333,79 @@ def summary_report_plan(language: str = "ar") -> WorkbookPlan:
     return plan
 
 
+
+# ------------------------------------------------------------- v0.3 extra
+
+def payroll_plan(language: str = "ar") -> WorkbookPlan:
+    cols = [
+        ColumnSpec(header="الرقم الترتيبي", width=13, kind="number"),
+        ColumnSpec(header="الاسم الكامل", width=28),
+        ColumnSpec(header="المنصب", width=20),
+        ColumnSpec(header="الأجر الأساسي (درهم)", width=20, kind="currency"),
+        ColumnSpec(header="التعويضات (درهم)", width=18, kind="currency"),
+        ColumnSpec(header="الاقتطاعات (درهم)", width=18, kind="currency"),
+        ColumnSpec(header="الأجر الصافي (درهم)", width=19, kind="currency"),
+        ColumnSpec(header="ملاحظات", width=22),
+    ]
+    return _plan("كشف الرواتب الشهرية", language, "الرواتب", cols,
+                 totals_columns=[3, 4, 5, 6],
+                 computed_columns={"6": '=IF(D{row}="","",ROUND(D{row}+E{row}-F{row},2))'})
+
+
+def leaves_plan(language: str = "ar") -> WorkbookPlan:
+    cols = [
+        ColumnSpec(header="الاسم الكامل", width=28),
+        ColumnSpec(header="المصلحة", width=20),
+        ColumnSpec(header="نوع الإجازة", width=18,
+                   options=["سنوية", "مرضية", "استثنائية", "أمومة"]),
+        ColumnSpec(header="تاريخ البداية", width=16, kind="date"),
+        ColumnSpec(header="تاريخ النهاية", width=16, kind="date"),
+        ColumnSpec(header="عدد الأيام", width=13, kind="number"),
+        ColumnSpec(header="الحالة", width=16,
+                   options=["قيد المعالجة", "موافق عليها", "مرفوضة"]),
+        ColumnSpec(header="ملاحظات", width=22),
+    ]
+    return _plan("تتبع الإجازات", language, "الإجازات", cols,
+                 computed_columns={"5": '=IF(OR(D{row}="",E{row}=""),"",E{row}-D{row}+1)'})
+
+
+def contracts_plan(language: str = "ar") -> WorkbookPlan:
+    cols = [
+        ColumnSpec(header="رقم العقد", width=16),
+        ColumnSpec(header="المتعاقد", width=28),
+        ColumnSpec(header="موضوع العقد", width=32),
+        ColumnSpec(header="تاريخ البداية", width=16, kind="date"),
+        ColumnSpec(header="تاريخ النهاية", width=16, kind="date"),
+        ColumnSpec(header="الأيام المتبقية", width=15, kind="number"),
+        ColumnSpec(header="قيمة العقد (درهم)", width=19, kind="currency"),
+        ColumnSpec(header="الحالة", width=16,
+                   options=["سارٍ", "منتهٍ", "قيد التجديد", "ملغى"]),
+        ColumnSpec(header="ملاحظات", width=22),
+    ]
+    return _plan("تتبع العقود", language, "العقود", cols,
+                 totals_columns=[6],
+                 computed_columns={"5": '=IF(E{row}="","",E{row}-TODAY())'})
+
+
+def procurement_plan(language: str = "ar") -> WorkbookPlan:
+    cols = [
+        ColumnSpec(header="رقم الطلب", width=16),
+        ColumnSpec(header="الحاجة / المادة", width=30),
+        ColumnSpec(header="المصلحة الطالبة", width=20),
+        ColumnSpec(header="الكمية", width=12, kind="number"),
+        ColumnSpec(header="ثمن الوحدة (درهم)", width=19, kind="currency"),
+        ColumnSpec(header="المبلغ الإجمالي (درهم)", width=21, kind="currency"),
+        ColumnSpec(header="المورّد", width=24),
+        ColumnSpec(header="تاريخ الطلب", width=15, kind="date"),
+        ColumnSpec(header="الحالة", width=16,
+                   options=["قيد المعالجة", "تم الطلب", "تم التسليم", "ملغى"]),
+        ColumnSpec(header="ملاحظات", width=22),
+    ]
+    return _plan("تتبع المشتريات", language, "المشتريات", cols,
+                 totals_columns=[5],
+                 computed_columns={"5": '=IF(OR(D{row}="",E{row}=""),"",ROUND(D{row}*E{row},2))'})
+
+
 TEMPLATES = {
     "employees": {
         "category": "hr",
@@ -417,6 +490,30 @@ TEMPLATES = {
         "name_ar": "مهام المشروع",
         "description_ar": "المهام والمسؤول والأولوية والآجال ونسبة التقدم والحالة.",
         "builder": project_tasks_plan,
+    },
+    "payroll": {
+        "category": "hr",
+        "name_ar": "كشف الرواتب الشهرية",
+        "description_ar": "الأجر الأساسي والتعويضات والاقتطاعات، والصافي يُحسب تلقائيًا مع المجاميع.",
+        "builder": payroll_plan,
+    },
+    "leaves": {
+        "category": "hr",
+        "name_ar": "تتبع الإجازات",
+        "description_ar": "طلبات الإجازة بأنواعها وتواريخها وعدد أيامها المحسوب وحالتها.",
+        "builder": leaves_plan,
+    },
+    "contracts": {
+        "category": "administration",
+        "name_ar": "تتبع العقود",
+        "description_ar": "العقود بتواريخها وقيمتها والأيام المتبقية قبل انتهائها.",
+        "builder": contracts_plan,
+    },
+    "procurement": {
+        "category": "accounting",
+        "name_ar": "تتبع المشتريات",
+        "description_ar": "طلبات الشراء بالكمية وثمن الوحدة والمبلغ الإجمالي المحسوب وحالة التسليم.",
+        "builder": procurement_plan,
     },
     "summary_report": {
         "category": "reports",

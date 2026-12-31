@@ -18,6 +18,8 @@ export interface SheetSpec {
   totals_label: string;
   header_color?: string | null;
   bold_columns?: number[];
+  row_fills?: (string | null)[];
+  protected?: boolean;
 }
 
 export interface PrintSettings {
@@ -30,6 +32,8 @@ export interface PrintSettings {
   page_numbers: boolean;
   header_date: boolean;
   header_title: boolean;
+  print_area?: string;
+  institution_footer?: string;
 }
 
 export interface ChartSpec {
@@ -104,4 +108,33 @@ export const DEFAULT_PRINT: PrintSettings = {
   page_numbers: true,
   header_date: true,
   header_title: true,
+  print_area: "",
+  institution_footer: "",
 };
+
+export interface DataToolResult {
+  plan: WorkbookPlan;
+  report: Record<string, unknown>;
+}
+
+export interface PivotGroup {
+  label: string; count: number; percent: number;
+  sum: number | null; average: number | null;
+}
+
+export interface PivotResult {
+  groups: PivotGroup[];
+  total_rows: number;
+  invalid_dates?: number;
+  report_sheet: SheetSpec;
+}
+
+export interface Letterhead {
+  kingdom: string; region: string; annex: string; service: string;
+  city: string;
+}
+
+export interface DocumentPreviewItem {
+  number: string; title: string; subject: string; body: string;
+  row_index: number; date: string;
+}

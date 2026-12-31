@@ -334,15 +334,19 @@ def display_value(sheet: SheetSpec, row_index: int, col_index: int):
 
 # ------------------------------------------------------------------- PDF
 
+_BUNDLED_FONTS = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                              "fonts")
 _FONT_CANDIDATES = {
     "arabic": [
         os.environ.get("ENGINE_ARABIC_FONT", ""),
+        os.path.join(_BUNDLED_FONTS, "NotoSansArabic-Regular.ttf"),
         "/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf",
         "/usr/share/fonts/truetype/noto/NotoNaskhArabic-Regular.ttf",
         "/usr/share/fonts/truetype/noto/NotoKufiArabic-Regular.ttf",
     ],
     "arabic_bold": [
         os.environ.get("ENGINE_ARABIC_FONT_BOLD", ""),
+        os.path.join(_BUNDLED_FONTS, "NotoSansArabic-Bold.ttf"),
         "/usr/share/fonts/truetype/noto/NotoSansArabic-Bold.ttf",
         "/usr/share/fonts/truetype/noto/NotoNaskhArabic-Bold.ttf",
         "/usr/share/fonts/truetype/noto/NotoKufiArabic-Bold.ttf",
@@ -359,10 +363,36 @@ _FONT_CANDIDATES = {
 _registered: set[str] = set()
 
 
+def _materialize_bundled_font(filename: str) -> str | None:
+    """Decode a base64-bundled font to /tmp (repo stays text-only)."""
+    src = os.path.join(_BUNDLED_FONTS, filename + ".b64")
+    if not os.path.isfile(src):
+        return None
+    import base64
+    import tempfile
+
+    dest = os.path.join(tempfile.gettempdir(), "ai-excel-studio-" + filename)
+    try:
+        if not os.path.isfile(dest):
+            with open(src, "rb") as fh:
+                data = base64.b64decode(fh.read())
+            with open(dest, "wb") as fh:
+                fh.write(data)
+        return dest
+    except Exception:
+        return None
+
+
 def _find_font(kind: str) -> str | None:
     for candidate in _FONT_CANDIDATES[kind]:
         if candidate and os.path.isfile(candidate):
             return candidate
+    bundled = {"arabic": "NotoSansArabic-Regular.ttf",
+               "arabic_bold": "NotoSansArabic-Bold.ttf"}.get(kind)
+    if bundled:
+        path = _materialize_bundled_font(bundled)
+        if path:
+            return path
     patterns = {
         "arabic": "**/NotoSansArabic-Regular.ttf",
         "arabic_bold": "**/NotoSansArabic-Bold.ttf",

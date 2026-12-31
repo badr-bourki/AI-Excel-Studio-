@@ -18,6 +18,7 @@ ALLOWED_FUNCTIONS = {
     "SUMIFS", "IF", "IFERROR", "ROUND", "MIN", "MAX", "ABS", "TODAY",
     "NOW", "YEAR", "MONTH", "DAY", "DATEDIF", "LEN", "TRIM", "UPPER",
     "LOWER", "CONCAT", "TEXT", "AND", "OR", "NOT", "ISBLANK", "ISNUMBER",
+    "VLOOKUP", "XLOOKUP", "INDEX", "MATCH", "IFNA",
 }
 
 _FUNC_RE = re.compile(r"([A-Za-z_][A-Za-z0-9_.]*)\s*\(")

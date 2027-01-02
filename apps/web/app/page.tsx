@@ -216,6 +216,7 @@ export default function Home() {
   const [templatesLoading, setTemplatesLoading] = useState(false);
   const [tplSearch, setTplSearch] = useState("");
   const [tplCategory, setTplCategory] = useState("all");
+  const [tplShown, setTplShown] = useState(24);
   const [analysis, setAnalysis] = useState<AnalysisResult | null>(null);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -290,6 +291,12 @@ export default function Home() {
   }, []);
 
   useEffect(() => { void refreshHealth(); }, [refreshHealth]);
+  // Deep link: /?view=templates opens the template library directly.
+  useEffect(() => {
+    const v = new URLSearchParams(window.location.search).get("view");
+    if (v === "templates" || v === "workspace" || v === "files" ||
+        v === "settings") setView(v);
+  }, []);
   useEffect(() => { void loadTemplates(lang); }, [lang, loadTemplates]);
 
   const sheet: SheetSpec | undefined = plan?.sheets[Math.min(sheetIdx, (plan?.sheets.length ?? 1) - 1)];
@@ -710,7 +717,7 @@ export default function Home() {
     return templates.filter((tpl) => {
       if (tplCategory !== "all" && categoryId(tpl.category) !== tplCategory) return false;
       if (!q) return true;
-      return `${tpl.name_ar} ${tpl.description_ar} ${tpl.category ?? ""}`.toLowerCase().includes(q);
+      return `${tpl.name_ar} ${tpl.description_ar} ${tpl.keywords ?? ""} ${tpl.category ?? ""}`.toLowerCase().includes(q);
     });
   }, [templates, tplSearch, tplCategory]);
 
@@ -864,7 +871,7 @@ export default function Home() {
                       onClick={() => setView("templates")}>
                 <LayoutGrid size={26} style={{ color: "var(--emerald-dark)" }} />
                 <h3 className="mt-2 font-bold">القوالب</h3>
-                <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>19 قالبًا إداريًا جاهزًا منها الرواتب والإجازات والعقود.</p>
+                <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>119 قالبًا جاهزًا: إدارة مغربية وموارد بشرية ومحاسبة وتعليم وصحة وعقار وغيرها.</p>
               </button>
             </div>
           </section>
@@ -1218,13 +1225,15 @@ export default function Home() {
                       style={{ insetInlineStart: 10 }} />
               <input className="field" style={{ paddingInlineStart: 32 }} value={tplSearch}
                      placeholder={t(lang, "searchTemplates")}
-                     onChange={(e) => setTplSearch(e.target.value)} />
+                     onChange={(e) => { setTplSearch(e.target.value); setTplShown(24); }} />
             </label>
             <button className={`tool-tab ${tplCategory === "all" ? "active" : ""}`}
-                    onClick={() => setTplCategory("all")}>{t(lang, "allCategories")}</button>
+                    onClick={() => { setTplCategory("all"); setTplShown(24); }}>{t(lang, "allCategories")} ({templates.length})</button>
             {CATEGORIES.map((cat) => (
               <button key={cat.id} className={`tool-tab ${tplCategory === cat.id ? "active" : ""}`}
-                      onClick={() => setTplCategory(cat.id)}>{t(lang, cat.labelKey)}</button>
+                      onClick={() => { setTplCategory(cat.id); setTplShown(24); }}>
+                {t(lang, cat.labelKey)} ({templates.filter((x) => categoryId(x.category) === cat.id).length})
+              </button>
             ))}
           </div>
           {templatesLoading ? (
@@ -1235,9 +1244,22 @@ export default function Home() {
             <p className="rounded-2xl border border-dashed px-4 py-10 text-center text-sm"
                style={{ borderColor: "var(--line)", color: "var(--muted)" }}>{t(lang, "noTemplates")}</p>
           ) : (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {filteredTemplates.map(templateCard)}
-            </div>
+            <>
+              <p className="mb-3 text-sm font-semibold" style={{ color: "var(--muted)" }}>
+                {Math.min(tplShown, filteredTemplates.length)} {t(lang, "templatesShowing")} {filteredTemplates.length}
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {filteredTemplates.slice(0, tplShown).map(templateCard)}
+              </div>
+              {tplShown < filteredTemplates.length && (
+                <div className="mt-5 text-center">
+                  <button className="btn-primary px-5 py-2.5 text-sm"
+                          onClick={() => setTplShown((n) => n + 24)}>
+                    {t(lang, "showMoreTemplates")} ({filteredTemplates.length - tplShown})
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </section>
       )}

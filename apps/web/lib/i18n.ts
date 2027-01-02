@@ -108,7 +108,9 @@ const ar = {
   catAdministration: "إدارة", catHr: "موارد بشرية", catAccounting: "محاسبة",
   catEducation: "تعليم", catInventory: "مخزون", catSales: "مبيعات",
   catPersonalFinance: "مالية شخصية", catProjects: "مشاريع",
-  catAttendance: "حضور", catReports: "تقارير", catOther: "أخرى",
+  catAttendance: "حضور", catReports: "تقارير", catHealth: "صحة",
+  catRealEstate: "عقار وبناء", catOther: "أخرى",
+  templatesShowing: "قالب معروض من أصل", showMoreTemplates: "عرض المزيد من القوالب",
   // files
   filesTitle: "ملفاتي",
   filesText: "مشاريعك المحفوظة هنا تعيش في متصفح هذا الجهاز فقط (localStorage) وليست سحابة ولا تُزامَن مع أجهزة أخرى. احذف بيانات المتصفح وستختفي، فنزّل XLSX لما يهمك.",
@@ -299,6 +301,8 @@ export const CATEGORIES: { id: string; labelKey: DictKey; aliases: string[] }[] 
   { id: "projects", labelKey: "catProjects", aliases: ["projects", "project", "مشاريع"] },
   { id: "attendance", labelKey: "catAttendance", aliases: ["attendance", "حضور"] },
   { id: "reports", labelKey: "catReports", aliases: ["reports", "report", "تقارير"] },
+  { id: "health", labelKey: "catHealth", aliases: ["health", "صحة"] },
+  { id: "real_estate", labelKey: "catRealEstate", aliases: ["real_estate", "real estate", "عقار وبناء"] },
 ];
 
 export function categoryId(raw: string | undefined | null): string {

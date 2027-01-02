@@ -12,6 +12,7 @@ BLANK_ROWS = 15
 CATEGORIES = [
     "administration", "hr", "accounting", "education", "inventory",
     "sales", "personal_finance", "projects", "attendance", "reports",
+    "health", "real_estate",
 ]
 
 
@@ -522,3 +523,10 @@ TEMPLATES = {
         "builder": summary_report_plan,
     },
 }
+
+# v0.3.1: 100 extra data-driven templates (see templates_extra.py).
+from .templates_extra import EXTRA_TEMPLATES as _EXTRA  # noqa: E402
+
+for _key, _meta in _EXTRA.items():
+    assert _key not in TEMPLATES, f"duplicate template id: {_key}"
+    TEMPLATES[_key] = _meta

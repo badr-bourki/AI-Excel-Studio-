@@ -45,7 +45,7 @@ VALID_PLAN = {
 def test_health_reports_version_and_vision(monkeypatch):
     monkeypatch.delenv("AI_PROVIDER", raising=False)
     body = client.get("/health").json()
-    assert body["version"] == "0.3.0"
+    assert body["version"] == "0.3.1"
     assert body["vision"] is False
     monkeypatch.setenv("AI_PROVIDER", "gemini")
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
@@ -64,7 +64,7 @@ def test_templates_have_categories_covering_every_category():
             "inventory"} <= ids
     for template in templates:
         assert set(template) == {"id", "category", "name_ar",
-                                 "description_ar", "plan"}
+                                 "description_ar", "keywords", "plan"}
         WorkbookPlan.model_validate(template["plan"])  # every plan is valid
 
 

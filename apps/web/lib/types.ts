@@ -65,6 +65,7 @@ export interface TemplateItem {
   category: string;
   name_ar: string;
   description_ar: string;
+  keywords?: string;
   plan: WorkbookPlan;
 }
 

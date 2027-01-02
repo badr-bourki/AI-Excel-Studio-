@@ -229,7 +229,7 @@ def test_pwa_manifest_and_icons_exist():
 
 def test_health_reports_v03():
     body = client.get("/health").json()
-    assert body["version"] == "0.3.0"
+    assert body["version"] == "0.3.1"
 
 
 # ------------------------------------------------------- Badr's additions
@@ -308,4 +308,4 @@ def test_new_templates_exist_and_compute():
     payroll = TEMPLATES["payroll"]["builder"]("ar")
     assert "6" in payroll.sheets[0].computed_columns
     res = client.get("/api/templates?language=ar")
-    assert len(res.json()["templates"]) == 19
+    assert len(res.json()["templates"]) == 119

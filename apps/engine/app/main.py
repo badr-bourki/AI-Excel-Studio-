@@ -34,7 +34,7 @@ from .schemas import (CleanRequest, CsvExportRequest, DeadlineRequest,
 from .security import FormulaRejected, safe_filename
 from .templates import TEMPLATES
 
-VERSION = "0.3.0"
+VERSION = "0.3.1"
 MAX_IMAGE_BYTES = 8 * 1024 * 1024
 MAX_IMAGES = 4
 LANGUAGES = ("ar", "fr", "en", "de")
@@ -110,6 +110,7 @@ def templates(language: str = "ar") -> dict:
         {"id": key, "category": meta["category"],
          "name_ar": meta["name_ar"],
          "description_ar": meta["description_ar"],
+         "keywords": meta.get("keywords", ""),
          "plan": meta["builder"](lang).model_dump()}
         for key, meta in TEMPLATES.items()
     ]}

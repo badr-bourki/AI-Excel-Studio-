@@ -45,7 +45,7 @@ VALID_PLAN = {
 def test_health_reports_version_and_vision(monkeypatch):
     monkeypatch.delenv("AI_PROVIDER", raising=False)
     body = client.get("/health").json()
-    assert body["version"] == "0.3.1"
+    assert body["version"] == "0.3.2"
     assert body["vision"] is False
     monkeypatch.setenv("AI_PROVIDER", "gemini")
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
@@ -71,7 +71,7 @@ def test_templates_have_categories_covering_every_category():
 def test_new_template_generates_real_xlsx():
     templates = client.get("/api/templates").json()["templates"]
     complaints = next(t for t in templates if t["id"] == "complaints")
-    assert complaints["category"] == "administration"
+    assert complaints["category"] == "admin_shared"
     response = client.post("/api/workbooks/generate",
                            json=complaints["plan"])
     assert response.status_code == 200

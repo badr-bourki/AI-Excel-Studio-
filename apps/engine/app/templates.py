@@ -10,7 +10,8 @@ from .schemas import ChartSpec, ColumnSpec, SheetSpec, WorkbookPlan
 BLANK_ROWS = 15
 
 CATEGORIES = [
-    "administration", "hr", "accounting", "education", "inventory",
+    "admin_shared", "annexe", "arrondissement", "prefecture", "pachalik",
+    "certificates", "hr", "accounting", "education", "inventory",
     "sales", "personal_finance", "projects", "attendance", "reports",
     "health", "real_estate",
 ]
@@ -81,12 +82,16 @@ def correspondence_plan(language: str = "ar") -> WorkbookPlan:
                    options=["قيد المعالجة", "تم الرد", "محفوظة", "في الانتظار"]),
         ColumnSpec(header="تاريخ الرد", width=15, kind="date"),
         ColumnSpec(header="مدة المعالجة (يوم)", width=17, kind="number"),
+        ColumnSpec(header="مرجع الوصل", width=16),
+        ColumnSpec(header="أجل الرد", width=14, kind="date"),
+        ColumnSpec(header="الأيام المتبقية", width=14, kind="number"),
         ColumnSpec(header="ملاحظات", width=24),
     ]
     return _plan(
         "تتبع المراسلات والملفات الإدارية", language, "المراسلات", cols,
         computed_columns={
             "8": '=IF(OR(B{row}="",H{row}=""),"",H{row}-B{row})',
+            "11": '=IF(J{row}="","",J{row}-TODAY())',
         },
     )
 
@@ -125,12 +130,18 @@ def complaints_plan(language: str = "ar") -> WorkbookPlan:
                    options=["جديدة", "قيد المعالجة", "تم الرد", "محفوظة"]),
         ColumnSpec(header="تاريخ الرد", width=15, kind="date"),
         ColumnSpec(header="مدة المعالجة (يوم)", width=17, kind="number"),
+        ColumnSpec(header="القناة", width=15,
+                   options=["Chikaya", "ورقية", "حضورية", "هاتفية"]),
+        ColumnSpec(header="رقم Chikaya", width=16),
+        ColumnSpec(header="أجل الرد (60 يومًا)", width=17, kind="date"),
+        ColumnSpec(header="الأيام المتبقية", width=14, kind="number"),
         ColumnSpec(header="ملاحظات", width=24),
     ]
     return _plan(
         "تتبع الشكايات", language, "الشكايات", cols,
         computed_columns={
             "9": '=IF(OR(B{row}="",I{row}=""),"",I{row}-B{row})',
+            "13": '=IF(M{row}="","",M{row}-TODAY())',
         },
     )
 
@@ -148,6 +159,9 @@ def licenses_plan(language: str = "ar") -> WorkbookPlan:
                             "في انتظار وثائق"]),
         ColumnSpec(header="تاريخ القرار", width=15, kind="date"),
         ColumnSpec(header="مدة المعالجة (يوم)", width=17, kind="number"),
+        ColumnSpec(header="مرجع Rokhas", width=16),
+        ColumnSpec(header="الجهة المسلمة", width=22),
+        ColumnSpec(header="الأجل القانوني (يوم)", width=16, kind="number"),
         ColumnSpec(header="ملاحظات", width=24),
     ]
     return _plan(
@@ -169,6 +183,8 @@ def meetings_plan(language: str = "ar") -> WorkbookPlan:
         ColumnSpec(header="أجل التنفيذ", width=15, kind="date"),
         ColumnSpec(header="الحالة", width=16,
                    options=["منجز", "قيد التنفيذ", "مؤجل"]),
+        ColumnSpec(header="الهيئة / نوع الاجتماع", width=22,
+                   options=["دورة مجلس", "لجنة", "اجتماع تنسيق", "أخرى"]),
         ColumnSpec(header="ملاحظات", width=24),
     ]
     return _plan("الاجتماعات والمحاضر", language, "الاجتماعات", cols)
@@ -421,25 +437,25 @@ TEMPLATES = {
         "builder": attendance_plan,
     },
     "correspondence": {
-        "category": "administration",
+        "category": "admin_shared",
         "name_ar": "تتبع المراسلات والملفات",
         "description_ar": "المراسلات الواردة والصادرة، الحالة وتاريخ الرد ومدة المعالجة.",
         "builder": correspondence_plan,
     },
     "complaints": {
-        "category": "administration",
+        "category": "admin_shared",
         "name_ar": "تتبع الشكايات",
         "description_ar": "شكايات المواطنين: الموضوع والمصلحة المعنية والحالة ومدة المعالجة.",
         "builder": complaints_plan,
     },
     "licenses": {
-        "category": "administration",
+        "category": "arrondissement",
         "name_ar": "تتبع طلبات الرخص",
         "description_ar": "طلبات الرخص بأنواعها وحالتها وتاريخ القرار ومدة المعالجة.",
         "builder": licenses_plan,
     },
     "meetings": {
-        "category": "administration",
+        "category": "admin_shared",
         "name_ar": "الاجتماعات والمحاضر",
         "description_ar": "الاجتماعات والحاضرون والقرارات والمسؤول عن التنفيذ وأجله.",
         "builder": meetings_plan,
@@ -505,7 +521,7 @@ TEMPLATES = {
         "builder": leaves_plan,
     },
     "contracts": {
-        "category": "administration",
+        "category": "admin_shared",
         "name_ar": "تتبع العقود",
         "description_ar": "العقود بتواريخها وقيمتها والأيام المتبقية قبل انتهائها.",
         "builder": contracts_plan,
@@ -526,7 +542,17 @@ TEMPLATES = {
 
 # v0.3.1: 100 extra data-driven templates (see templates_extra.py).
 from .templates_extra import EXTRA_TEMPLATES as _EXTRA  # noqa: E402
+# v0.3.2: Moroccan administration by level + certificates section
+# (see templates_admin.py); existing admin templates move to their level.
+from .templates_admin import ADMIN_TEMPLATES as _ADMIN  # noqa: E402
+from .templates_admin import CATEGORY_REMAP as _REMAP  # noqa: E402
 
 for _key, _meta in _EXTRA.items():
+    assert _key not in TEMPLATES, f"duplicate template id: {_key}"
+    if _key in _REMAP:
+        _meta = {**_meta, "category": _REMAP[_key]}
+    TEMPLATES[_key] = _meta
+
+for _key, _meta in _ADMIN.items():
     assert _key not in TEMPLATES, f"duplicate template id: {_key}"
     TEMPLATES[_key] = _meta

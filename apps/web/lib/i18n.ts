@@ -105,7 +105,7 @@ const ar = {
   searchTemplates: "ابحث في القوالب…", allCategories: "كل الفئات",
   noTemplates: "لا قوالب مطابقة. جرّب بحثًا أو فئة أخرى، وتأكد أن المحرك يعمل.",
   loadingTemplates: "جارٍ تحميل القوالب…",
-  catAdministration: "إدارة", catHr: "موارد بشرية", catAccounting: "محاسبة",
+  catAdministration: "إدارة", catAdminShared: "إدارة مشتركة", catAnnexe: "ملحقة إدارية", catArrondissement: "مقاطعة وجماعة", catPrefecture: "عمالة وإقليم", catPachalik: "باشوية وقيادة", catCertificates: "شواهد إدارية", catHr: "موارد بشرية", catAccounting: "محاسبة",
   catEducation: "تعليم", catInventory: "مخزون", catSales: "مبيعات",
   catPersonalFinance: "مالية شخصية", catProjects: "مشاريع",
   catAttendance: "حضور", catReports: "تقارير", catHealth: "صحة",
@@ -291,7 +291,12 @@ export const EXAMPLES: Record<Lang, string[]> = {
 
 /** Template categories: engine may send Arabic names or English slugs; match both. */
 export const CATEGORIES: { id: string; labelKey: DictKey; aliases: string[] }[] = [
-  { id: "administration", labelKey: "catAdministration", aliases: ["administration", "admin", "إدارة", "ادارة"] },
+  { id: "admin_shared", labelKey: "catAdminShared", aliases: ["admin_shared", "administration", "admin", "إدارة مشتركة", "إدارة"] },
+  { id: "annexe", labelKey: "catAnnexe", aliases: ["annexe", "ملحقة إدارية", "ملحقة"] },
+  { id: "arrondissement", labelKey: "catArrondissement", aliases: ["arrondissement", "مقاطعة وجماعة", "مقاطعة"] },
+  { id: "prefecture", labelKey: "catPrefecture", aliases: ["prefecture", "عمالة وإقليم", "عمالة"] },
+  { id: "pachalik", labelKey: "catPachalik", aliases: ["pachalik", "باشوية وقيادة", "باشوية"] },
+  { id: "certificates", labelKey: "catCertificates", aliases: ["certificates", "شواهد إدارية", "شواهد"] },
   { id: "hr", labelKey: "catHr", aliases: ["hr", "human_resources", "human resources", "موارد بشرية"] },
   { id: "accounting", labelKey: "catAccounting", aliases: ["accounting", "محاسبة"] },
   { id: "education", labelKey: "catEducation", aliases: ["education", "تعليم"] },

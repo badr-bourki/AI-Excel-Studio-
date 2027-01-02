@@ -871,7 +871,7 @@ export default function Home() {
                       onClick={() => setView("templates")}>
                 <LayoutGrid size={26} style={{ color: "var(--emerald-dark)" }} />
                 <h3 className="mt-2 font-bold">القوالب</h3>
-                <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>119 قالبًا جاهزًا: إدارة مغربية وموارد بشرية ومحاسبة وتعليم وصحة وعقار وغيرها.</p>
+                <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>177 قالبًا جاهزًا: ملحقة ومقاطعة وعمالة وباشوية وشواهد إدارية، وموارد بشرية ومحاسبة وتعليم وصحة وعقار وغيرها.</p>
               </button>
             </div>
           </section>

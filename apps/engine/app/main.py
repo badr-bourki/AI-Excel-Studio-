@@ -34,7 +34,7 @@ from .schemas import (CleanRequest, CsvExportRequest, DeadlineRequest,
 from .security import FormulaRejected, safe_filename
 from .templates import TEMPLATES
 
-VERSION = "0.3.1"
+VERSION = "0.3.2"
 MAX_IMAGE_BYTES = 8 * 1024 * 1024
 MAX_IMAGES = 4
 LANGUAGES = ("ar", "fr", "en", "de")
